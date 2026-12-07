@@ -1,4 +1,4 @@
-import { createInstance } from "i18next";
+import { createInstance, type TOptions } from "i18next";
 import { type Locale, languageTags } from "./locale.ts";
 
 export function createLocalization(
@@ -33,3 +33,8 @@ export type MessageKey<T> = {
       : K
     : `${K}.${MessageKey<T[K]>}`;
 }[keyof T & string];
+
+export type Translator<Key extends string> = {
+  (key: Key): string;
+  (key: Key, options: TOptions | undefined): string;
+};

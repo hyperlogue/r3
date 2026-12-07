@@ -1,6 +1,5 @@
-import type { TOptions } from "i18next";
 import { useTranslation as useReactTranslation } from "react-i18next";
-import { createLocalization, type MessageKey } from "../../shared/i18n.ts";
+import { createLocalization, type MessageKey, type Translator } from "../../shared/i18n.ts";
 import { chooseLocale, type Locale, languageTags, matchLocale } from "../../shared/locale.ts";
 import { readDisplayPreference, writeDisplayPreference } from "./display-storage.ts";
 import english from "./locales/en.json";
@@ -21,13 +20,11 @@ export const appI18n = createLocalization("app", english, chinese, initialLocale
 export const getLocale = (): Locale =>
   matchLocale(appI18n.resolvedLanguage ?? appI18n.language) ?? "en";
 export const getLanguageTag = () => languageTags[getLocale()];
-export const t = appI18n.getFixedT(null, "app") as (
-  key: AppMessageKey,
-  options?: TOptions,
-) => string;
+export const t: Translator<AppMessageKey> = appI18n.getFixedT(null, "app");
 export function useTranslation() {
   const result = useReactTranslation("app", { i18n: appI18n });
-  return { ...result, t: result.t as typeof t };
+  const translate: Translator<AppMessageKey> = result.t;
+  return { ...result, t: translate };
 }
 export function useLocale(): Locale {
   const { i18n } = useTranslation();

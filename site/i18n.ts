@@ -1,5 +1,5 @@
 import type { TOptions } from "i18next";
-import { createLocalization, type MessageKey } from "../shared/i18n.ts";
+import { createLocalization, type MessageKey, type Translator } from "../shared/i18n.ts";
 import { type Locale, languageTags } from "../shared/locale.ts";
 import english from "./locales/en.json";
 import chinese from "./locales/zh-cn.json";
@@ -12,11 +12,8 @@ export function siteLocale(): Locale {
     ? "zh-cn"
     : "en";
 }
-export function siteTranslator(locale: Locale) {
-  return siteI18n.getFixedT(languageTags[locale], "site") as (
-    key: SiteMessageKey,
-    options?: TOptions,
-  ) => string;
+export function siteTranslator(locale: Locale): Translator<SiteMessageKey> {
+  return siteI18n.getFixedT(languageTags[locale], "site");
 }
 export function t(key: SiteMessageKey, options?: TOptions): string {
   return siteTranslator(siteLocale())(key, options);
