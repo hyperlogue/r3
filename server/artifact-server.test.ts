@@ -231,3 +231,64 @@ test("default no-login mode refuses requests forwarded by an unconfigured proxy"
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("same-origin preview URLs are stable and require workspace access", async () => {
+  const root = await mkdtemp(join(tmpdir(), "r3-same-origin-"));
+  const storage = await openArtifactStorage({ databasePath: join(root, "store.sqlite") });
+  const runtime = startArtifactServer({
+    storage,
+    isolation: false,
+    bind: "127.0.0.1",
+    port: 0,
+    assets: {
+      index: { body: new Blob([]), contentType: "text/html", etag: '"fixture"' },
+      files: new Map(),
+    },
+    authentication: {
+      token: randomBytes(32).toString("hex"),
+      requireLogin: true,
+      version: "test",
+      allowedHost: (host) => host === "localhost",
+    },
+  });
+  try {
+    const actor = { role: "human" as const, sessionId: null };
+    const artifact = storage.artifacts.create({ kind: "html", actor });
+    const path = "nested/page one.html";
+    await storage.artifacts.publish(artifact.id, {
+      actor,
+      expectedSeq: 0,
+      publicationKey: "fixture",
+      content: {
+        kind: "html",
+        files: [
+          { path: "index.html", mediaType: "text/html", base64: "aGk=" },
+          {
+            path,
+            mediaType: "text/html",
+            base64: Buffer.from("<p>Private page</p>").toString("base64"),
+          },
+        ],
+      },
+    });
+    const base = `http://localhost:${runtime.server.port}`;
+    const create = () => runtime.previews.create(artifact.id, 1, path, base);
+    const preview = create();
+    expect(create().documentUrl).toBe(preview.documentUrl);
+    expect(preview.documentUrl).toContain("/files/nested/page%20one.html");
+    expect(preview.isolation).toBe(false);
+    const login = storage.authentication.createLoginToken("browser");
+    const cookie = `r3_session=${storage.authentication.mintSession(login.info.id).cookieValue}`;
+    for (const url of [preview.gateUrl, preview.documentUrl, preview.utilityUrl]) {
+      expect((await fetch(url)).status).toBe(403);
+      expect((await fetch(url, { headers: { cookie, origin: "null" } })).status).toBe(403);
+      const response = await fetch(url, { headers: { cookie, "sec-fetch-dest": "iframe" } });
+      expect(response.status).toBe(200);
+      expect(response.headers.get("content-security-policy")).toContain("allow-same-origin");
+    }
+  } finally {
+    await runtime.stop();
+    storage.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});

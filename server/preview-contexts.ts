@@ -44,6 +44,7 @@ function secureOrigin(value: string): URL {
 }
 
 export interface PreviewScope {
+  readonly isolation?: boolean;
   readonly id: string;
   readonly artifactId: string;
   readonly versionSeq: number;
@@ -76,6 +77,7 @@ export class PreviewContexts {
   constructor(
     private readonly artifacts: ArtifactStore,
     private readonly now: () => number = Date.now,
+    private readonly isolation = true,
   ) {}
 
   create(
@@ -85,6 +87,24 @@ export class PreviewContexts {
     applicationOrigin: string,
     network: unknown = "blocked",
   ): ArtifactPreviewContext {
+    const scope = this.scope(artifactId, versionSeq, path, applicationOrigin, network);
+    if (this.isolation) {
+      this.expire();
+      if (this.contexts.size >= MAX_CONTEXTS)
+        throw new ArtifactError("Too many open preview contexts", 413);
+      this.contexts.set(scope.id, scope);
+      this.resumable.set(resumeKey(scope.id), scope.id);
+    }
+    return this.describe(scope);
+  }
+
+  private scope(
+    artifactId: string,
+    versionSeq: number,
+    path: string,
+    applicationOrigin: string,
+    network: unknown,
+  ): PreviewScope {
     const app = secureOrigin(applicationOrigin);
     const version = this.artifacts.version(artifactId, versionSeq);
     if (network !== "blocked" && network !== "compatible" && network !== "external")
@@ -97,25 +117,28 @@ export class PreviewContexts {
     const media = version.kind === "files" && artifactMediaKind(file.mediaType);
     if (!media && !file.renderedHash && file.mediaType.split(";")[0] !== "text/html")
       throw new ArtifactError("This publication has no rendered document at that path");
-    this.expire();
-    if (this.contexts.size >= MAX_CONTEXTS)
-      throw new ArtifactError("Too many open preview contexts", 413);
-    const id = `p${randomBytes(24).toString("hex")}`;
-    const origin = app.origin;
-    const scope: PreviewScope = Object.freeze({
+    const id = this.isolation
+      ? `p${randomBytes(24).toString("hex")}`
+      : [artifactId, versionSeq, network, app.protocol.slice(0, -1), app.host, path]
+          .map((value) =>
+            encodeURIComponent(value).replace(
+              /[!'()*]/g,
+              (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`,
+            ),
+          )
+          .join("/");
+    return Object.freeze({
       id,
+      isolation: this.isolation,
       artifactId,
       versionSeq,
       entryPath: path,
       presentation: media ? "media" : "document",
       network,
-      origin,
+      origin: app.origin,
       applicationOrigin: app.origin,
       expiresAt: this.now() + CONTEXT_TTL,
     });
-    this.contexts.set(id, scope);
-    this.resumable.set(resumeKey(id), id);
-    return this.describe(scope);
   }
 
   // Call only after application authentication. A hint cannot name a resource
@@ -147,8 +170,10 @@ export class PreviewContexts {
     const blocked = this.create(artifactId, seq, path, applicationOrigin, "blocked");
     try {
       const compatible = this.create(artifactId, seq, path, applicationOrigin, "compatible");
-      this.alternatives.set(blocked.id, compatible.id);
-      this.alternatives.set(compatible.id, blocked.id);
+      if (this.isolation) {
+        this.alternatives.set(blocked.id, compatible.id);
+        this.alternatives.set(compatible.id, blocked.id);
+      }
       return { applicationOrigin, blocked, compatible };
     } catch (error) {
       this.revoke(blocked.id);
@@ -159,7 +184,7 @@ export class PreviewContexts {
   private describe(scope: PreviewScope): ArtifactPreviewContext {
     return {
       id: scope.id,
-      resumeKey: resumeKey(scope.id),
+      ...(this.isolation ? { resumeKey: resumeKey(scope.id) } : { isolation: false }),
       artifactId: scope.artifactId,
       versionSeq: scope.versionSeq,
       origin: scope.origin,
@@ -200,7 +225,25 @@ export class PreviewContexts {
     const host = request.headers.get("host");
     if (!host || /[\s\\/@?#]/.test(host))
       throw new ArtifactError("Preview context unavailable", 404);
-    const id = new URL(request.url).pathname.match(/^\/__r3_preview\/(p[0-9a-f]{48})(?:\/|$)/)?.[1];
+    const pathname = new URL(request.url).pathname;
+    if (!this.isolation) {
+      const parts = pathname.slice(PREVIEW_PREFIX.length).split("/");
+      const [artifactId, seq, network, scheme, authority, path] = parts
+        .slice(0, 6)
+        .map(decodeURIComponent);
+      const origin = `${scheme}://${authority}`;
+      if (
+        !pathname.startsWith(PREVIEW_PREFIX) ||
+        parts.length < 7 ||
+        !(origin === new URL(request.url).origin || applicationOrigins?.has(origin))
+      )
+        throw new ArtifactError("Preview unavailable", 404);
+      const scope = this.scope(artifactId, Number(seq), path, origin, network);
+      if (scope.id !== parts.slice(0, 6).join("/"))
+        throw new ArtifactError("Preview unavailable", 404);
+      return scope;
+    }
+    const id = pathname.match(/^\/__r3_preview\/(p[0-9a-f]{48})(?:\/|$)/)?.[1];
     if (!id) throw new ArtifactError("Preview context unavailable", 404);
     const scope = this.get(id);
     let origin: URL;
@@ -261,7 +304,7 @@ export function previewPolicy(scope: PreviewScope): Headers {
       `base-uri ${root}/files/`,
       "form-action 'none'",
       `frame-ancestors ${scope.applicationOrigin}`,
-      "sandbox allow-scripts allow-downloads",
+      `sandbox allow-scripts allow-downloads${scope.isolation === false ? " allow-same-origin" : ""}`,
       ...(external ? [] : ["webrtc 'block'"]),
     ].join("; "),
     "Permissions-Policy": "camera=(), microphone=(), display-capture=()",

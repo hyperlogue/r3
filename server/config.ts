@@ -174,6 +174,7 @@ export interface PersistedConfig {
   publicUrl?: string;
   allowedHosts?: string[];
   requireLogin?: boolean;
+  isolation?: boolean;
   disableLoginNotice?: boolean;
   authTokenIdleDays?: number;
   archiveTtlDays?: number;
@@ -212,6 +213,7 @@ function sanitizeConfig(o: Record<string, unknown>): PersistedConfig {
   if (Array.isArray(o.allowedHosts) && o.allowedHosts.every((h) => typeof h === "string")) {
     out.allowedHosts = o.allowedHosts as string[];
   }
+  if (typeof o.isolation === "boolean") out.isolation = o.isolation;
   if (typeof o.requireLogin === "boolean") out.requireLogin = o.requireLogin;
   if (typeof o.disableLoginNotice === "boolean") out.disableLoginNotice = o.disableLoginNotice;
   if (

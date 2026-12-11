@@ -342,7 +342,7 @@ function PreviewSession(
     current.current.onVerification("checking");
     admitted.current = false;
     const renew = async () => {
-      if (!grant || closed || renewing) return;
+      if (!grant || grant.isolation === false || closed || renewing) return;
       renewing = true;
       try {
         grant = await artifactApi.renewPreview(grant.id);
@@ -485,7 +485,11 @@ function PreviewSession(
       send({ type: "r3-preview-display", display: value });
     };
     const listener = (event: MessageEvent) => {
-      if (event.source !== iframe.current?.contentWindow || event.origin !== "null") return;
+      if (
+        event.source !== iframe.current?.contentWindow ||
+        event.origin !== (context.isolation === false ? location.origin : "null")
+      )
+        return;
       const message = event.data;
       if (!message || typeof message !== "object" || message.contextId !== context.id) return;
       if (message.type === "r3-preview-gate") {
@@ -597,7 +601,7 @@ function PreviewSession(
                 const url = new URL("../r3/markdown", context.resourceRoot);
                 url.searchParams.set("path", path);
                 const response = await fetch(url, {
-                  credentials: "omit",
+                  credentials: context.isolation === false ? "same-origin" : "omit",
                   redirect: "error",
                   referrerPolicy: "no-referrer",
                   cache: "no-store",
@@ -1086,8 +1090,8 @@ function PreviewSession(
           ref={iframe}
           src={frameSrc}
           title={`${props.previewLabel ?? props.detail.title ?? t("common.artifact")} preview`}
-          sandbox="allow-scripts allow-downloads"
-          {...{ credentialless: "" }}
+          sandbox={`allow-scripts allow-downloads${context?.isolation === false ? " allow-same-origin" : ""}`}
+          {...(context?.isolation === false ? {} : { credentialless: "" })}
           allow="camera 'none'; microphone 'none'; display-capture 'none'"
           referrerPolicy="no-referrer"
           aria-hidden={!ready || props.active === false}

@@ -72,6 +72,7 @@ export async function startArtifactDaemon(): Promise<void> {
     runtime = startArtifactServer({
       storage,
       assets,
+      isolation: readConfig().isolation,
       bind: BIND,
       port: PORT,
       authentication: {

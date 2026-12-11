@@ -22,6 +22,7 @@ const NAMES = [
   "publicUrl",
   "allowedHosts",
   "requireLogin",
+  "isolation",
   "disableLoginNotice",
   "authTokenIdleDays",
   "archiveTtlDays",
@@ -167,11 +168,11 @@ export function configCommand(argv: string[]): void {
         next.allowedHosts = hosts;
         break;
       }
+      case "isolation":
       case "requireLogin": {
         const enabled = parseBoolFlag(value);
-        if (enabled === null)
-          throw new ArtifactCommandError("requireLogin expects 1/0 or true/false");
-        next.requireLogin = enabled;
+        if (enabled === null) throw new ArtifactCommandError(`${name} expects 1/0 or true/false`);
+        next[name] = enabled;
         break;
       }
       case "disableLoginNotice": {

@@ -4,8 +4,10 @@ import { createApplicationResponse } from "./application-assets.ts";
 import { createArtifactApi } from "./artifact-api.ts";
 import {
   type ArtifactAuthPolicy,
+  artifactAuthenticated,
   artifactProxied,
   artifactRequestHostname,
+  artifactSameOrigin,
 } from "./artifact-auth.ts";
 import type { ArtifactStorage } from "./artifact-storage.ts";
 import { PREVIEW_PREFIX } from "./preview-contexts.ts";
@@ -13,6 +15,7 @@ import { PreviewHost } from "./preview-host.ts";
 import { previewSupport } from "./preview-support.ts";
 
 export interface ArtifactServerOptions {
+  isolation?: boolean;
   storage: ArtifactStorage;
   assets: ApplicationAssets;
   authentication: ArtifactAuthPolicy;
@@ -29,7 +32,8 @@ const PROXIED_ERROR =
 export function startArtifactServer(options: ArtifactServerOptions) {
   if (options.bind === "0.0.0.0" || options.bind === "::" || options.bind === "[::]")
     throw new Error("r3 requires a loopback or explicitly selected interface");
-  const previews = new PreviewHost(options.storage.artifacts, previewSupport);
+  const isolation = options.isolation ?? true;
+  const previews = new PreviewHost(options.storage.artifacts, previewSupport, undefined, isolation);
   let api: ReturnType<typeof createArtifactApi> | undefined;
   try {
     // Opaque preview documents send Origin:null. Keep the application's exact
@@ -93,11 +97,27 @@ export function startArtifactServer(options: ArtifactServerOptions) {
           });
         } else {
           const path = new URL(request.url).pathname;
-          response = path.startsWith(PREVIEW_PREFIX)
-            ? await previews.fetch(request, policy.applicationOrigins)
-            : path.startsWith("/api/")
+          if (path.startsWith(PREVIEW_PREFIX)) {
+            const allowed =
+              isolation ||
+              (artifactSameOrigin(request, policy) &&
+                artifactAuthenticated(
+                  request,
+                  options.storage.authentication,
+                  policy,
+                  options.storage.clientAuth,
+                ));
+            response = allowed
+              ? await previews.fetch(request, policy.applicationOrigins)
+              : new Response("Preview access denied", {
+                  status: 403,
+                  headers: { "cache-control": "no-store" },
+                });
+          } else {
+            response = path.startsWith("/api/")
               ? await application.app.fetch(request)
               : await assets(request);
+          }
         }
         // Stamp every application response, including errors, validators, and
         // streaming handshakes, without reading or buffering the body.

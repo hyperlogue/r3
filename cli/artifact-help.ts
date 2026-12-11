@@ -86,6 +86,7 @@ Backend: R3_URL > nearest project .r3.json backendUrl > user backendUrl > local.
   auth create-key [--label L] [--expires-days N] | list-clients | revoke-client <id> | audit
   auth create-token [--label L] | list-tokens | revoke-token <id> | revoke-token --all
   config show|get|set|unset ...
+  config set isolation true|false              # server-wide preview isolation (default true)
   open [artifact-id]                        # local sign-in links expire after five minutes
   server start|stop|status|restart            # local storage and browser server
   worker start|stop|status|restart            # local notification delivery
@@ -554,7 +555,7 @@ Login tokens expire after \`authTokenIdleDays\` of inactivity (default 14). Succ
 
 ## Configuration
 
-\`r3 config show|get|set|unset\` edits the local config, even when \`R3_URL\` selects a remote backend. Settings take effect after a server restart. Names: \`backendUrl\`, \`bind\`, \`port\`, \`publicUrl\`, \`allowedHosts\`, \`requireLogin\`, \`authTokenIdleDays\` (positive integer), \`disableLoginNotice\` (true hides the browser's one-time no-login notice), \`trustedProxies\` (comma-separated immediate proxy IP addresses), \`archiveTtlDays\` (1..36500; default 30), \`projectGrouping\` (\`remote\`|\`manual\`), and \`projectMappings\` (JSON remote-URL to project-ID map). Environment overrides: \`R3_AUTH_TOKEN_IDLE_DAYS\`, \`R3_PROJECT_GROUPING\`, \`R3_DISABLE_LOGIN_NOTICE\`.
+\`r3 config show|get|set|unset\` edits the local config, even when \`R3_URL\` selects a remote backend. Settings take effect after a server restart. With \`isolation=false\`, published scripts share the workspace origin and preview URLs omit the context token. Use this only for trusted publications. Names: \`isolation\`, \`backendUrl\`, \`bind\`, \`port\`, \`publicUrl\`, \`allowedHosts\`, \`requireLogin\`, \`authTokenIdleDays\` (positive integer), \`disableLoginNotice\` (true hides the browser's one-time no-login notice), \`trustedProxies\` (comma-separated immediate proxy IP addresses), \`archiveTtlDays\` (1..36500; default 30), \`projectGrouping\` (\`remote\`|\`manual\`), and \`projectMappings\` (JSON remote-URL to project-ID map). Environment overrides: \`R3_AUTH_TOKEN_IDLE_DAYS\`, \`R3_PROJECT_GROUPING\`, \`R3_DISABLE_LOGIN_NOTICE\`.
 
 The CLI detects origin's fetch URL (then upstream or the sole remote), removes credentials, and sends it for project grouping; ambiguous remotes stay ungrouped. An explicit project wins over remote inference, mappings can group aliases under an existing ID, and later versions keep their artifact's project.
 

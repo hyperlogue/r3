@@ -125,10 +125,10 @@ export class PreviewSessions {
         }
         context ??= await this.api.createPreview(artifactId, seq, path, network);
         if (this.generations.get(artifactId) !== generation) {
-          this.revoke(context.id);
+          if (context.isolation !== false) this.revoke(context.id);
           throw new Error(t("previewSessions.artifactPreviewIsNoLongerAvailable"));
         }
-        if (context.presentation === "document") {
+        if (context.isolation !== false && context.presentation === "document") {
           this.saved.set(key, { artifactId, seq, path, network, id: context.id });
           this.trim();
           this.persist();
@@ -143,11 +143,13 @@ export class PreviewSessions {
       void pending.then(clean, clean);
     }
     const context = await pending;
+    if (context.isolation === false) return context;
     this.live.set(context.id, (this.live.get(context.id) ?? 0) + 1);
     return context;
   }
 
   release(context: ArtifactPreviewContext, retain = true) {
+    if (context.isolation === false) return;
     if (!retain)
       for (const [key, entry] of this.saved) if (entry.id === context.id) this.saved.delete(key);
     const count = (this.live.get(context.id) ?? 1) - 1;
@@ -166,7 +168,7 @@ export class PreviewSessions {
     for (const [key, context] of this.initial)
       if (context.artifactId === artifactId) {
         this.initial.delete(key);
-        this.revoke(context.id);
+        if (context.isolation !== false) this.revoke(context.id);
       }
     for (const key of this.pending.keys())
       if (key.startsWith(`[${JSON.stringify(artifactId)},`)) this.pending.delete(key);

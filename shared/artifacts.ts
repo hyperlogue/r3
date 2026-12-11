@@ -553,9 +553,9 @@ export interface ArtifactCommentAcknowledged {
 // Compatible retains restrictive headers without requiring verified network
 // enforcement. The browser must obtain risk consent before choosing this mode.
 export type ArtifactPreviewNetwork = "blocked" | "compatible" | "external";
-// This temporary URL capability grants one artifact/version without application
-// credentials. Documents have opaque origins, independent of the transport origin.
+// Isolated contexts use expiring capabilities. Same-origin previews use workspace authentication.
 export interface ArtifactPreviewContext {
+  isolation?: boolean;
   // An optional, non-authorizing lookup hint for authenticated HTML navigation.
   resumeKey?: string;
   id: string;

@@ -51,7 +51,8 @@ await storage.artifacts.publish(artifact.id, {
     ],
   },
 });
-const preview = new PreviewHost(storage.artifacts, previewSupport);
+const isolation = !process.argv.includes("--same-origin");
+const preview = new PreviewHost(storage.artifacts, previewSupport, undefined, isolation);
 const api = createArtifactApi(
   storage,
   {
@@ -107,6 +108,16 @@ try {
     () => page.evaluate(`!!document.querySelector('iframe[aria-hidden="false"]')`),
     "visible published preview",
   );
+  if (!isolation) {
+    assert.equal(
+      await page.evaluate('document.querySelector("iframe").contentWindow.origin'),
+      `http://localhost:${app.port}`,
+    );
+    assert.doesNotMatch(
+      await page.evaluate('document.querySelector("iframe").src'),
+      /\/p[0-9a-f]{48}\//,
+    );
+  }
   const elapsed = Math.round(performance.now() - started);
   const at = (suffix: string) => requests.find((request) => request.path.endsWith(suffix))?.at;
   console.log(

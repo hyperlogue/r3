@@ -27,8 +27,9 @@ export class PreviewHost {
     private readonly artifacts: ArtifactStore,
     private readonly support: PreviewSupport,
     now?: () => number,
+    isolation = true,
   ) {
-    this.contexts = new PreviewContexts(artifacts, now);
+    this.contexts = new PreviewContexts(artifacts, now, isolation);
   }
   create(
     artifactId: string,
@@ -84,6 +85,12 @@ export class PreviewHost {
     try {
       const response = await this.respond(request, scope);
       for (const [name, value] of policy) response.headers.set(name, value);
+      if (scope.isolation === false) {
+        response.headers.delete("access-control-allow-origin");
+        response.headers.set("cross-origin-resource-policy", "same-origin");
+        if (response.headers.has("accept-ranges"))
+          response.headers.set("cache-control", "private, no-cache");
+      }
       // Generated documents/scripts have weak validators and no byte ranges.
       // Keep native resources on their existing exact-byte/range contract.
       if (

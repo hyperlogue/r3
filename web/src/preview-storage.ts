@@ -143,7 +143,7 @@ export function installPreviewStorage(
   window.addEventListener("message", (event) => {
     if (
       stopped ||
-      event.origin !== "null" ||
+      (event.origin !== "null" && event.origin !== globalThis.origin) ||
       event.data?.type !== "r3-preview-storage-child" ||
       event.ports.length !== 1
     )

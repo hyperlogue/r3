@@ -8,11 +8,13 @@ function checkPreviewBrowser({
   contextId,
   root,
   network,
+  frameOrigin,
 }: {
   applicationOrigin: string;
   contextId: string;
   root: string;
   network: ArtifactPreviewNetwork;
+  frameOrigin: string;
 }) {
   const report = (
     state: "ready" | "unsupported" | "error",
@@ -49,7 +51,7 @@ function checkPreviewBrowser({
   };
   void (async () => {
     try {
-      if (!isSecureContext || globalThis.origin !== "null") {
+      if (!isSecureContext || globalThis.origin !== frameOrigin) {
         report("unsupported", "Open r3 over HTTPS or localhost to use rendered previews.");
         return;
       }
@@ -101,6 +103,7 @@ export function previewGateDocument(scope: PreviewScope): string {
     contextId: scope.id,
     root: previewRoot(scope),
     network: scope.network,
+    frameOrigin: scope.isolation === false ? scope.origin : "null",
   }).replaceAll("<", "\\u003c");
   return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>r3 preview</title><style>body{font:16px system-ui,sans-serif;margin:0;padding:2rem;color:#525252;background:#fafafa}p{max-width:38rem;line-height:1.6}</style><body><p>Checking preview isolation…</p><script>(${checkPreviewBrowser.toString()})(${params})</script></body></html>`;
 }
